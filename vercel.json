@@ -30,7 +30,7 @@
       ]
     },
     {
-      "source": "/(icon-192.png|icon-512.png|og-image.png|manifest.json)",
+      "source": "/(icon-192.png|icon-512.png|og-image.png|og-image-v2.png|manifest.json)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=86400" }
       ]

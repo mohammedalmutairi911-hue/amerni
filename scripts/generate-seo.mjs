@@ -131,7 +131,7 @@ function shell({ title, description, canonical, h1, breadcrumbs, jsonld, body })
 <meta property="og:title" content="${esc(title)}" />
 <meta property="og:description" content="${esc(description)}" />
 <meta property="og:url" content="${BASE}${canonical}" />
-<meta property="og:image" content="${BASE}/og-image.png" />
+<meta property="og:image" content="${BASE}/${canonical.startsWith('/munshaat') ? 'og-image.png' : 'og-image-v2.png'}" />
 <meta property="og:locale" content="ar_SA" />
 <meta property="og:site_name" content="أمرني" />
 <meta name="twitter:card" content="summary_large_image" />
