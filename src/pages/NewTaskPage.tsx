@@ -7,6 +7,7 @@ import { trackEvent } from '../lib/analytics'
 import { useAuth } from '../contexts/AuthContext'
 import { useApp } from '../contexts/AppContext'
 import { goToUserHome } from '../lib/homePage'
+import { askForPush } from '../lib/push'
 
 const SUGGESTED_CATS = ['توصيل ومشاوير', 'تصوير ومحتوى', 'تحقق ومتابعة', 'تسوق ومشتريات', 'تعليم وشرح', 'مساعدة إدارية', 'استشارة قانونية', 'استشارة مالية', 'استشارة تغذية', 'تنسيق حفلات وفعاليات', 'ترجمة ومراجعة', 'تصميم وإبداع', 'أخرى']
 const CITIES = ['الرياض', 'جدة', 'مكة', 'المدينة', 'الدمام', 'الخبر', 'تبوك', 'أبها', 'حائل', 'جازان', 'القصيم', 'نجران']
@@ -148,6 +149,8 @@ export function NewTaskPage({ initialTask = '', onClose }: Props) {
     } catch { /* ignore */ }
 
     try { localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ }
+    // لحظة مناسبة لطلب تفعيل الإشعارات (عشان يوصله خبر قبول طلبه)
+    askForPush('task_posted')
     return true
   }
 

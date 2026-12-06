@@ -33,7 +33,7 @@ export function getPermissionState(): NotificationPermission | 'unsupported' {
 }
 
 // ── هل مضى وقت كافٍ لإعادة سؤال المستخدم؟ ──────────────────
-export function shouldPromptForPermission(): boolean {
+export function shouldPromptForPermission(minDays: number = PROMPT_DENIED_DAYS): boolean {
   if (!isPushSupported()) return false
   if (Notification.permission === 'granted') return false
   if (Notification.permission === 'denied') return false
@@ -42,7 +42,7 @@ export function shouldPromptForPermission(): boolean {
   if (!lastPrompt) return true
 
   const daysSince = (Date.now() - parseInt(lastPrompt, 10)) / (1000 * 60 * 60 * 24)
-  return daysSince >= PROMPT_DENIED_DAYS
+  return daysSince >= minDays
 }
 
 // ── سجّل رفض المستخدم لتأخير الطلب ──────────────────────────
@@ -56,6 +56,69 @@ function getDeviceType(): 'ios' | 'android' | 'desktop' {
   if (/iphone|ipad|ipod/.test(ua)) return 'ios'
   if (/android/.test(ua)) return 'android'
   return 'desktop'
+}
+
+// ── حفظ الاشتراك في قاعدة البيانات (صف واحد لكل جهاز حسب endpoint) ──
+async function saveSubscription(subscription: PushSubscription): Promise<{ ok: boolean; error?: string }> {
+  const { user } = (await supabase.auth.getSession()).data.session || {}
+  if (!user) return { ok: false, error: 'not authenticated' }
+  const json = subscription.toJSON()
+  const { error } = await supabase.from('push_subscriptions').upsert({
+    user_id: user.id,
+    endpoint: json.endpoint!,
+    p256dh: json.keys!.p256dh,
+    auth: json.keys!.auth,
+    user_agent: navigator.userAgent,
+    device_type: getDeviceType(),
+    last_used_at: new Date().toISOString(),
+  }, { onConflict: 'endpoint' })
+  if (error) {
+    console.error('Failed to save push subscription:', error)
+    return { ok: false, error: error.message }
+  }
+  return { ok: true }
+}
+
+// ── مزامنة صامتة: لو الإذن ممنوح مسبقاً (مثلاً من طلب إذن قديم) نتأكد إن
+// الجهاز مشترك ومحفوظ — بدون أي نافذة. يُستدعى بعد تسجيل الدخول.
+const SYNC_KEY = 'amerni_push_synced_for'
+export async function syncPushSubscription(): Promise<void> {
+  try {
+    if (!isPushSupported() || Notification.permission !== 'granted') return
+    const { user } = (await supabase.auth.getSession()).data.session || {}
+    if (!user) return
+    const registration = await navigator.serviceWorker.ready
+    let subscription = await registration.pushManager.getSubscription()
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      })
+    }
+    // نحفظ مرة لكل مستخدم+endpoint (يكفي تحديثه لو تغيّر المستخدم أو الاشتراك)
+    const marker = user.id + '|' + subscription.endpoint
+    if (localStorage.getItem(SYNC_KEY) === marker) return
+    const saved = await saveSubscription(subscription)
+    if (saved.ok) localStorage.setItem(SYNC_KEY, marker)
+  } catch (e) {
+    console.warn('Push sync failed:', e)
+  }
+}
+
+// ── آيفون من Safari (مو مضاف للشاشة الرئيسية): ما يدعم الإشعارات إلا بعد الإضافة
+export function iosNeedsHomeScreen(): boolean {
+  const ua = navigator.userAgent.toLowerCase()
+  if (!/iphone|ipad|ipod/.test(ua)) return false
+  if ((window.navigator as any).standalone === true) return false
+  if (window.matchMedia?.('(display-mode: standalone)').matches) return false
+  return !isPushSupported()
+}
+
+// ── حدث لطلب عرض نافذة التفعيل في لحظة مناسبة (بعد نشر طلب، دخول وضع المنفّذ)
+export const PUSH_ASK_EVENT = 'amerni:push-ask'
+export type PushAskReason = 'task_posted' | 'worker'
+export function askForPush(reason: PushAskReason): void {
+  try { window.dispatchEvent(new CustomEvent(PUSH_ASK_EVENT, { detail: { reason } })) } catch { /* ignore */ }
 }
 
 // ── طلب إذن الإشعارات وحفظ الاشتراك ────────────────────────
@@ -87,24 +150,8 @@ export async function enablePushNotifications(): Promise<{
     }
 
     // 4) حفظ الاشتراك في قاعدة البيانات
-    const { user } = (await supabase.auth.getSession()).data.session || {}
-    if (!user) return { success: false, reason: 'error', error: 'not authenticated' }
-
-    const json = subscription.toJSON()
-    const { error } = await supabase.from('push_subscriptions').upsert({
-      user_id: user.id,
-      endpoint: json.endpoint!,
-      p256dh: json.keys!.p256dh,
-      auth: json.keys!.auth,
-      user_agent: navigator.userAgent,
-      device_type: getDeviceType(),
-      last_used_at: new Date().toISOString(),
-    }, { onConflict: 'endpoint' })
-
-    if (error) {
-      console.error('Failed to save push subscription:', error)
-      return { success: false, reason: 'error', error: error.message }
-    }
+    const saved = await saveSubscription(subscription)
+    if (!saved.ok) return { success: false, reason: 'error', error: saved.error }
 
     return { success: true }
   } catch (e: any) {

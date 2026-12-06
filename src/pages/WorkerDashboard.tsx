@@ -8,7 +8,8 @@ import { useState, useEffect } from 'react'
 import { COMPANY } from '../lib/constants'
 import { Star, Clock, CheckCircle, Zap, Loader2, MessageSquare, Upload, DollarSign, Home, List, Calendar, User, LogOut, MapPin, Copy, Wifi, WifiOff, BarChart2, Briefcase, TrendingUp, Plus, ChevronRight } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { requestNotificationPermission, sendLocalNotification, registerServiceWorker } from '../lib/notifications'
+import { sendLocalNotification, registerServiceWorker } from '../lib/notifications'
+import { askForPush } from '../lib/push'
 import { useAuth } from '../contexts/AuthContext'
 import { useApp } from '../contexts/AppContext'
 import { goHome } from '../lib/homePage'
@@ -78,7 +79,8 @@ export function WorkerDashboard() {
       fetchAll()
       fetchStats()
       registerServiceWorker()
-      setTimeout(() => requestNotificationPermission(), 2000)
+      // نطلب التفعيل من نافذة أمرني (تشترك الجهاز للإشعارات فعلاً، مو بس الإذن)
+      setTimeout(() => askForPush('worker'), 2000)
     }
   }, [user?.id])
 
